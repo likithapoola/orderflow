@@ -1,0 +1,39 @@
+# Local demo setup. Ports are bound to this computer only.
+name: orderflow
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: orderflow
+      POSTGRES_USER: orderflow
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-orderflow}
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "orderflow"]
+      interval: 2s
+      retries: 30
+  api:
+    build: .
+    image: orderflow
+    environment: &app
+      DB_URL: jdbc:postgresql://db:5432/orderflow
+      DB_USER: orderflow
+      DB_PASSWORD: ${DB_PASSWORD:-orderflow}
+    ports: ["127.0.0.1:8081:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8080"]
+      interval: 2s
+      retries: 60
+  worker:
+    image: orderflow
+    environment:
+      <<: *app
+      SPRING_PROFILES_ACTIVE: worker
+      WORKER_PAUSE: ${WORKER_PAUSE:-0s}
+    depends_on:
+      api: { condition: service_healthy }
+volumes:
+  db:
